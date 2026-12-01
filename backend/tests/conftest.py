@@ -78,9 +78,11 @@ def isolated_conversations_db(tmp_path, monkeypatch):
 @pytest.fixture(autouse=True)
 def isolated_chroma(tmp_path, monkeypatch):
     """Every test gets a temp Chroma folder and a FakeEmbedder: no test loads a
-    real model or touches data/chroma."""
+    real model or touches data/chroma. Note: FakeEmbedder uses bag-of-words hashing
+    (not semantic vectors), so tests using FakeEmbedder default min_similarity to 0.0."""
     monkeypatch.setattr(settings, "chroma_dir", tmp_path / "chroma")
     monkeypatch.setattr(settings, "token_aware_chunking", False)
+    monkeypatch.setattr(settings, "min_similarity", 0.0)
     services.reset_caches()
     services.set_embedder_override(FakeEmbedder())
     yield

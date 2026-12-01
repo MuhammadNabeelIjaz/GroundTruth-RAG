@@ -2,7 +2,7 @@ import React, { useState, useMemo, useCallback } from 'react';
 import ReactMarkdown from 'react-markdown';
 import remarkGfm from 'remark-gfm';
 import { Copy, Check, RotateCw } from 'lucide-react';
-import type { MessageItem as MessageItemType } from '../types';
+import type { MessageItem as MessageItemType, SourceCitation } from '../types';
 import { CitationsDrawer } from './CitationsDrawer';
 import { InsufficientEvidenceWarning } from './InsufficientEvidenceWarning';
 import { useChat } from '../context/ChatContext';
@@ -59,7 +59,7 @@ function normalizeMarkdownText(raw: string, isStreaming = false): string {
           .split(',')
           .map((p: string) => {
             const num = p.replace(/\D/g, '');
-            return num ? `[${num}](citation:${num})` : '';
+            return num ? `[${num}](#citation-${num})` : '';
           })
           .filter(Boolean)
           .join(' ');
@@ -67,7 +67,7 @@ function normalizeMarkdownText(raw: string, isStreaming = false): string {
     )
     .replace(
       /\[(?:Passage\s+|passage\s+)?(\d+)\]/gi,
-      (_m, num) => `[${num}](citation:${num})`
+      (_m, num) => `[${num}](#citation-${num})`
     );
 
   text = withCitations.replace(/__CODE_BLOCK_(\d+)__/g, (_m, idx) => {
@@ -75,6 +75,22 @@ function normalizeMarkdownText(raw: string, isStreaming = false): string {
   });
 
   return text;
+}
+
+function findSourceIndexByPassage(
+  sources: SourceCitation[] | undefined,
+  passageNum: number
+): number {
+  if (!sources || sources.length === 0 || Number.isNaN(passageNum)) return -1;
+  const byPassage = sources.findIndex((s) => s.passage_number === passageNum);
+  if (byPassage !== -1) return byPassage;
+  const hasAnyPassageNumber = sources.some(
+    (s) => s.passage_number !== null && s.passage_number !== undefined
+  );
+  if (!hasAnyPassageNumber && passageNum >= 1 && passageNum <= sources.length) {
+    return passageNum - 1;
+  }
+  return -1;
 }
 
 export const MessageItem: React.FC<MessageProps> = ({ message, isLatest }) => {
@@ -97,8 +113,8 @@ export const MessageItem: React.FC<MessageProps> = ({ message, isLatest }) => {
   };
 
   const handleCitationClick = useCallback((passageNum: number) => {
-    const index = passageNum - 1; // 1-based index to 0-based
-    if (message.sources && message.sources[index]) {
+    const index = findSourceIndexByPassage(message.sources, passageNum);
+    if (index !== -1 && message.sources && message.sources[index]) {
       setIsSourcesExpanded(true);
       setHighlightedSourceIdx(index);
       setTimeout(() => {
@@ -168,11 +184,12 @@ export const MessageItem: React.FC<MessageProps> = ({ message, isLatest }) => {
         </blockquote>
       ),
       a: ({ href, children }: any) => {
-        // Citation link handler: citation:N
-        if (href?.startsWith('citation:')) {
-          const passageNum = parseInt(href.replace('citation:', ''), 10);
-          const sourceIdx = passageNum - 1;
-          const matchingSource = message.sources && message.sources[sourceIdx];
+        // Citation link handler: #citation-N (or legacy citation:N)
+        if (href?.startsWith('#citation-') || href?.startsWith('citation:')) {
+          const rawNum = href.replace('#citation-', '').replace('citation:', '');
+          const passageNum = parseInt(rawNum, 10);
+          const sourceIdx = findSourceIndexByPassage(message.sources, passageNum);
+          const matchingSource = sourceIdx !== -1 && message.sources ? message.sources[sourceIdx] : undefined;
 
           if (matchingSource) {
             return (
@@ -258,6 +275,7 @@ export const MessageItem: React.FC<MessageProps> = ({ message, isLatest }) => {
 
   const isRefusal =
     message.found === false ||
+    message.content.toLowerCase().includes('not contain sufficient information') ||
     message.content.toLowerCase().includes('not contain sufficient evidence') ||
     message.content.toLowerCase().includes('does not provide enough information');
 
@@ -272,6 +290,16 @@ export const MessageItem: React.FC<MessageProps> = ({ message, isLatest }) => {
 
       {/* Friendly not-found notice */}
       {isRefusal && <InsufficientEvidenceWarning />}
+
+      {/* Unverified citation notice when an affirmative answer lacks [Passage N] tags */}
+      {!isRefusal &&
+        message.found !== false &&
+        (message.citations_verified === false || !message.sources || message.sources.length === 0) &&
+        !message.content.startsWith('Error:') && (
+          <div className="mt-2.5 inline-flex items-center gap-1.5 px-2.5 py-1 rounded-md dark:bg-amber-950/30 bg-amber-50 border dark:border-amber-800/50 border-amber-200 text-xs dark:text-amber-300 text-amber-800 font-sans">
+            <span>Unverified citations: no explicit [Passage N] source tags were provided for this response.</span>
+          </div>
+        )}
 
       {/* Sources Citations Drawer */}
       {message.sources && message.sources.length > 0 && (

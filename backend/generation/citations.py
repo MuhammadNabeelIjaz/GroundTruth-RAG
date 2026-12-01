@@ -69,8 +69,19 @@ def extract_cited_passage_indices(answer_text: str, total_chunks: int) -> set[in
     return found_indices
 
 
+_STOPWORDS = frozenset({
+    "the", "and", "for", "are", "but", "not", "you", "all", "can", "had", "her", "was",
+    "one", "our", "out", "has", "have", "from", "that", "this", "with", "they", "will",
+    "what", "when", "where", "which", "who", "how", "been", "being", "does", "did",
+    "into", "than", "then", "them", "these", "those", "such", "there", "their", "would",
+    "should", "could", "about", "after", "before", "under", "over", "also", "only",
+    "each", "more", "most", "other", "some", "very", "based", "provided", "document",
+    "documents", "passage", "passages", "information", "stated", "states",
+})
+
+
 def compute_lexical_overlap(answer_text: str, chunk_text: str) -> float:
-    """Compute word overlap ratio between answer and chunk text.
+    """Compute non-stopword overlap ratio between answer and chunk text.
 
     Returns float in range [0.0, 1.0].
     """
@@ -80,10 +91,12 @@ def compute_lexical_overlap(answer_text: str, chunk_text: str) -> float:
     answer_words = {
         w.lower()
         for w in re.findall(r"\b[a-zA-Z0-9_-]{3,}\b", answer_text)
+        if w.lower() not in _STOPWORDS
     }
     chunk_words = {
         w.lower()
         for w in re.findall(r"\b[a-zA-Z0-9_-]{3,}\b", chunk_text)
+        if w.lower() not in _STOPWORDS
     }
 
     if not answer_words or not chunk_words:
@@ -139,18 +152,16 @@ def validate_citations(
     retrieved_chunks: list[RetrievedChunk],
     *,
     is_refusal: bool = False,
-    min_overlap_threshold: float = 0.05,
+    min_overlap_threshold: float = 0.25,
+    require_explicit_tags: bool = True,
 ) -> list[ValidatedCitation]:
     """Validate citations against retrieved chunks and answer content.
 
     Rules:
     - If *is_refusal* is True, NO sources are cited (an unanswerable question has no supporting facts).
-    - If explicit passage tags ([Passage 1], [1]) appear, only valid referenced chunks are included.
-    - If no explicit passage tags appear but the answer is factual, chunks with lexical overlap
-      above *min_overlap_threshold* are attributed. If no overlap exceeds threshold, the top-ranked
-      retrieved chunk is retained if similarity is strong (>0.4).
-    - Chunks with zero lexical overlap and low similarity are excluded (D-007: Sources list only passages
-      the answer actually used).
+    - If explicit passage tags ([Passage 1], [1]) appear, only valid referenced chunks in [1..K] are included.
+    - When *require_explicit_tags* is True (default), answers without valid [Passage N] tags
+      cite NOTHING rather than guessing or attaching every retrieved chunk.
     - Excerpts are extracted directly from stored chunk text, preserving original file_name and 1-based page.
     """
     if is_refusal or not retrieved_chunks or not answer_text.strip():
@@ -160,20 +171,20 @@ def validate_citations(
     selected_items: list[tuple[int, RetrievedChunk]] = []
 
     if explicit_indices:
-        # User referenced specific passages
+        # User/LLM referenced specific valid passages
         for idx in sorted(explicit_indices):
             chunk = retrieved_chunks[idx - 1]
             selected_items.append((idx, chunk))
-    else:
-        # Check lexical overlap for each chunk
+    elif not require_explicit_tags:
+        # Optional explicit opt-in: attach at most the single strongest overlapping chunk
+        best_item: tuple[int, RetrievedChunk, float] | None = None
         for i, chunk in enumerate(retrieved_chunks, 1):
             overlap = compute_lexical_overlap(answer_text, chunk.text)
             if overlap >= min_overlap_threshold:
-                selected_items.append((i, chunk))
-
-        # Fallback if answer synthesized facts without direct keyword overlap but strong similarity
-        if not selected_items and retrieved_chunks and retrieved_chunks[0].similarity >= 0.4:
-            selected_items.append((1, retrieved_chunks[0]))
+                if best_item is None or overlap > best_item[2]:
+                    best_item = (i, chunk, overlap)
+        if best_item is not None:
+            selected_items.append((best_item[0], best_item[1]))
 
     # Convert selected chunks to ValidatedCitation objects
     citations: list[ValidatedCitation] = []

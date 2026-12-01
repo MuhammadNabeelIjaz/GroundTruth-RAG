@@ -348,7 +348,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({ isOpen, onClose })
                   />
                   <div className="flex justify-between text-[11.5px] dark:text-[#71717A] text-[#6B7280] font-mono px-0.5">
                     <span>0% (All matches)</span>
-                    <span>40% (Medium)</span>
+                    <span>35% (Default)</span>
                     <span>80% (Strict)</span>
                   </div>
                 </div>

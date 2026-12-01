@@ -36,6 +36,25 @@ def test_answer_empty_index_returns_refusal(client, monkeypatch):
 
 def test_answer_successful_grounded_response(client, make_pdf, monkeypatch):
     _upload_sample(client, make_pdf)
+    fake_llm = FakeLLMClient(default_answer="Employees get 25 days vacation [Passage 1].")
+    monkeypatch.setattr(answer_service, "GroqClient", lambda: fake_llm)
+
+    res = client.post("/answer", json={"question": "How many days vacation?"})
+    assert res.status_code == 200
+    data = res.json()
+    assert data["found"] is True
+    assert data["citations_verified"] is True
+    assert data["answer"] == "Employees get 25 days vacation [Passage 1]."
+    assert len(data["sources"]) > 0
+    top_source = data["sources"][0]
+    assert top_source["file_name"] == "employee_guide.pdf"
+    assert top_source["page_number"] == 1
+    assert top_source["passage_number"] == 1
+    assert "vacation entitlement" in top_source["excerpt"].lower()
+
+
+def test_answer_without_passage_tags_attaches_no_unverified_sources(client, make_pdf, monkeypatch):
+    _upload_sample(client, make_pdf)
     fake_llm = FakeLLMClient(default_answer="Employees get 25 days vacation.")
     monkeypatch.setattr(answer_service, "GroqClient", lambda: fake_llm)
 
@@ -43,12 +62,8 @@ def test_answer_successful_grounded_response(client, make_pdf, monkeypatch):
     assert res.status_code == 200
     data = res.json()
     assert data["found"] is True
-    assert data["answer"] == "Employees get 25 days vacation."
-    assert len(data["sources"]) > 0
-    top_source = data["sources"][0]
-    assert top_source["file_name"] == "employee_guide.pdf"
-    assert top_source["page_number"] == 1
-    assert "vacation entitlement" in top_source["excerpt"].lower()
+    assert data["citations_verified"] is False
+    assert data["sources"] == []
 
 
 def test_chat_endpoint_alias_works(client, make_pdf, monkeypatch):

@@ -24,9 +24,9 @@ How a page is chunked
    the last whole words that fit are used instead. The overlap is shortened
    when needed so that it never prevents the next segment from fitting.
 
-Sizes are measured in characters (D-002); the real token counts for the
-embedding model are measured in Stage 3, so 800 / 120 are starting values,
-not proven optimal ones. Only the standard library is used.
+Sizes are measured in characters (D-002); 300 / 50 keeps chunks well within
+all-MiniLM-L6-v2's 256-token sequence limit even on dense technical PDFs.
+Only the standard library is used.
 """
 
 from __future__ import annotations
@@ -41,8 +41,8 @@ from typing import TYPE_CHECKING, NamedTuple
 if TYPE_CHECKING:  # only for type hints; keeps this module free of PyMuPDF imports
     from backend.ingestion.pdf_loader import PageText
 
-DEFAULT_CHUNK_SIZE = 800
-DEFAULT_OVERLAP = 120
+DEFAULT_CHUNK_SIZE = 300
+DEFAULT_OVERLAP = 50
 MIN_CHUNK_SIZE = 100
 
 _PARAGRAPH_SEP = "\n\n"

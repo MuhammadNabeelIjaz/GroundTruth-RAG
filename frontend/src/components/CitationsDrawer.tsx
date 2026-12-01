@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
 import { ChevronDown, FileText, Check, Copy } from 'lucide-react';
 import type { SourceCitation } from '../types';
 
@@ -29,8 +29,9 @@ export const CitationsDrawer: React.FC<CitationsDrawerProps> = ({
 
   const [selectedSource, setSelectedSource] = useState<SourceCitation | null>(null);
   const [copied, setCopied] = useState<boolean>(false);
+  const drawerRef = useRef<HTMLDivElement>(null);
 
-  // If highlightedIndex is specified, open drawer and select that source
+  // If highlightedIndex is specified, open drawer, select that source, and scroll smoothly into view
   useEffect(() => {
     if (highlightedIndex !== null && highlightedIndex !== undefined && sources[highlightedIndex]) {
       setSelectedSource(sources[highlightedIndex]);
@@ -41,6 +42,7 @@ export const CitationsDrawer: React.FC<CitationsDrawerProps> = ({
           setInternalExpanded(true);
         }
       }
+      drawerRef.current?.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
     }
   }, [highlightedIndex, sources]);
 
@@ -53,7 +55,7 @@ export const CitationsDrawer: React.FC<CitationsDrawerProps> = ({
   };
 
   return (
-    <div className="mt-3 select-none">
+    <div ref={drawerRef} className="mt-3 select-none">
       {/* Small muted expander: "Sources · N" */}
       <button
         type="button"
@@ -92,6 +94,11 @@ export const CitationsDrawer: React.FC<CitationsDrawerProps> = ({
                   title={`Click to view passage from ${src.file_name}`}
                 >
                   <FileText className="w-3.5 h-3.5 text-[#10B981] shrink-0 stroke-[1.75]" />
+                  {src.passage_number ? (
+                    <span className="font-mono text-[11px] font-semibold text-[#059669] dark:text-[#10B981]">
+                      [P{src.passage_number}]
+                    </span>
+                  ) : null}
                   <span className="truncate max-w-[180px]">{src.file_name}</span>
                   <span className="dark:text-[#8E9097] text-[#9CA3AF] font-normal font-mono text-[11px]">
                     · p.{src.page_number}

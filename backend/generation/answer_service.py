@@ -131,6 +131,7 @@ class AnswerResult:
     citations: list[ValidatedCitation]
     conversation_id: str | None = None
     standalone_query: str | None = None
+    citations_verified: bool = True
 
 
 def answer_question(
@@ -183,9 +184,12 @@ def answer_question(
         store=store,
     )
 
-    # 3. If no chunks found, return immediate refusal without invoking generation LLM
+    # 3. If no chunks found (empty store or below MIN_SIMILARITY), return immediate refusal without invoking LLM
     if not chunks:
-        refusal_text = "The provided documents do not contain sufficient information to answer this question."
+        refusal_text = (
+            "The provided documents do not contain sufficient information to answer this question. "
+            "Please rephrase your question or verify that the relevant document is selected."
+        )
         if c_store is not None:
             c_store.add_message(
                 conversation_id,
@@ -209,6 +213,7 @@ def answer_question(
             citations=[],
             conversation_id=conversation_id,
             standalone_query=standalone_query,
+            citations_verified=True,
         )
 
     # 4. Build grounded messages and call LLM
@@ -224,6 +229,7 @@ def answer_question(
         chunks,
         is_refusal=is_refusal,
     )
+    citations_verified = is_refusal or len(validated_citations) > 0
 
     # 7. Persist to Conversation Store (Stage 7)
     if c_store is not None:
@@ -262,4 +268,5 @@ def answer_question(
         citations=validated_citations,
         conversation_id=conversation_id,
         standalone_query=standalone_query,
+        citations_verified=citations_verified,
     )

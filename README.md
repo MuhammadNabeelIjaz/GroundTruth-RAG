@@ -47,21 +47,28 @@ Experience the Claude-inspired user experience with verified, source-backed answ
     </td>
   </tr>
   <tr>
-    <td colspan="2" align="center" valign="top">
+    <td width="50%" align="center" valign="top">
       <strong>🔍 Interactive Verbatim Citation Verification</strong><br/>
       <sub>Inspect the exact supporting excerpt retrieved from the physical PDF page with cosine similarity scores.</sub><br/><br/>
-      <img src="docs/screenshots/05_verified_source_citation_and_excerpt.png" alt="Citation Drawer Snippet Excerpt" width="75%" />
+      <img src="docs/screenshots/05_verified_source_citation_and_excerpt.png" alt="Citation Drawer Snippet Excerpt" />
+    </td>
+    <td width="50%" align="center" valign="top">
+      <strong>🛡️ Unanswerable Question Refusal</strong><br/>
+      <sub>Off-topic and weak-evidence queries below MIN_SIMILARITY=0.35 are refused before calling the LLM with zero fabricated citations.</sub><br/><br/>
+      <img src="docs/screenshots/06_unanswerable_question_refusal.png" alt="Unanswerable Question Refusal" />
     </td>
   </tr>
 </table>
 
 ---
 
-## 3. Current Development Status
+## 3. Project Status & UI Rationale
 
-> [!IMPORTANT]
-> **DEVELOPMENT IN PROGRESS (PROTOTYPE / DEMONSTRATION PHASE)**
-> This project is an active development prototype and demonstration tool. It is **not yet complete, production-hardened, or intended for multi-tenant cloud deployment**. Core retrieval, generation, citation tracking, and multi-turn query rewriting are functional and verified locally, but several production features (such as API authentication, progressive streaming, and table extraction) remain under active development.
+> [!NOTE]
+> **SUPERVISOR-READY PROTOTYPE (LOCAL EVALUATION)**
+> Core PDF ingestion, token-aware chunking, local ONNX embeddings, ChromaDB retrieval with `MIN_SIMILARITY=0.35` weak-evidence refusal, grounded prompting, strict `[Passage N]` citation verification, and multi-turn query rewriting are implemented and verified. Production multi-tenant authentication, OCR for scanned PDFs, and token-by-token streaming remain out of scope for this internship prototype.
+>
+> **UI Choice:** While the brief allows a minimal Streamlit/Gradio UI, a clean **React 19 + TypeScript + Vite** interface was chosen to support an interactive citations drawer (clickable `[Passage N]` pills highlighting exact page excerpts), document scoping selector, and persistent multi-turn conversation history, while keeping the core RAG flow as the primary focus.
 
 ---
 
@@ -76,11 +83,11 @@ Experience the Claude-inspired user experience with verified, source-backed answ
 - **Complete Document Lifecycle**: Full upload, indexing, retrieval, document deletion (with disk and vector store cleanup), and re-ingestion cycle verified.
 
 ### Grounded Retrieval & Answer Generation
-- **Strict RAG Prompting**: 7-rule system prompt instructing the model to rely solely on context and refuse speculation.
-- **Verifiable Citations**: Returns source document name, physical PDF page number, similarity score badge (≥70% green, 40–69% amber, <40% red), and exact matching text excerpt.
-- **Refusal Detection**: Multi-stage clause analysis distinguishing genuine insufficiency refusals from affirmative factual answers containing secondary caveats.
+- **Strict RAG Prompting**: 7-rule system prompt instructing the model to rely solely on context, separate what documents state vs. do not state, flag conflicts, and refuse speculation.
+- **Verifiable Citations**: Returns source document name, physical PDF page number, similarity score badge (≥70% green, 40–69% amber, <40% red), and exact matching text excerpt. Answers without explicit `[Passage N]` references attach zero unverified sources and display an unverified-citation notice.
+- **Refusal Detection & Weak-Evidence Guard**: Retrieval filters out weak matches below `MIN_SIMILARITY=0.35` before invoking the LLM (asking the user to rephrase), and multi-stage clause analysis detects LLM insufficiency refusals.
 - **Document Scope Filtering**: Users can query across all indexed documents or restrict searches to explicitly selected files.
-- **Configurable Retrieval Parameters**: User-adjustable Top-K (1–20) and Minimum Similarity (0%–80%) threshold sliders.
+- **Configurable Retrieval Parameters**: User-adjustable Top-K (1–20) and Minimum Similarity (0%–80%, default 35%) threshold sliders.
 
 ### Multi-Turn Conversation
 - **Conversational Query Rewriting**: Resolves ambiguous follow-up pronouns (e.g. *"it"*, *"that product"*, *"how does that compare"*) into standalone queries before vector retrieval.
@@ -270,7 +277,7 @@ cp .env.example .env
 | `LLM_TEMPERATURE` | float | `0.0` | Generation temperature (0.0 enforces strict determinism) |
 | `LLM_TIMEOUT_SECONDS` | float | `30.0` | Maximum timeout for LLM inference requests |
 | `EMBEDDING_MODEL` | string | `sentence-transformers/all-MiniLM-L6-v2` | Dense embedding model identifier |
-| `EMBEDDING_BATCH_SIZE` | integer | `32` | Maximum chunk batch size during embedding |
+| `EMBEDDING_BATCH_SIZE` | integer | `16` | Maximum chunk batch size during embedding |
 | `CHROMA_DIR` | path | `backend/data/chroma` | Persistence directory for ChromaDB vector store |
 | `CHROMA_COLLECTION_NAME`| string | `document_chunks` | Collection name in ChromaDB |
 | `UPLOADS_DIR` | path | `backend/data/uploads` | Filesystem storage path for uploaded PDFs |
@@ -279,7 +286,7 @@ cp .env.example .env
 | `CHUNK_OVERLAP` | integer | `50` | Character overlap between consecutive chunks |
 | `TOKEN_AWARE_CHUNKING` | boolean | `true` | Enforces 256-token hard ceiling per chunk |
 | `RETRIEVAL_TOP_K` | integer | `5` | Default number of passages retrieved per query |
-| `MIN_SIMILARITY` | float | `0.0` | Default minimum cosine similarity score threshold |
+| `MIN_SIMILARITY` | float | `0.35` | Default minimum cosine similarity score threshold |
 | `CONVERSATIONS_DB_PATH` | path | `backend/data/conversations.db` | SQLite database path for chat persistence |
 | `MAX_HISTORY_TURNS` | integer | `10` | Maximum prior turns passed to query rewriter |
 | `CORS_ORIGINS` | list | `["http://localhost:5173", "http://127.0.0.1:5173"]` | Allowed frontend browser origins |
@@ -392,6 +399,33 @@ All endpoints below have been verified via automated integration and live HTTP t
 - **Single-Tenant Prototype**: The API currently lacks multi-user authentication (JWT / Bearer tokens) and per-user data tenancy. All clients on the network can access indexed documents and conversations.
 - **Voice Dictation Browser Support**: Voice input uses the browser-native Web Speech API. Full support is currently restricted to Chromium-based browsers (Google Chrome, Microsoft Edge, Brave). Mozilla Firefox does not support this API natively.
 - **No Token Streaming**: Generation is synchronous; the complete answer and citation set are returned together rather than streamed word-by-word.
+- **Groq Free-Tier Rate Limits & Reasoning Guard**: The default hosted model `qwen/qwen3.8-27b` (`temperature=0.0`, `max_tokens=800`, `timeout=30.0s`) is subject to Groq `on_demand` free-tier quotas, notably a **`1,000` Output Tokens Per Minute (OTPM)** cap observed during batch testing (`rate_limit_exceeded` on consecutive calls when `Used > 200` and `Requested = 800`; see `https://console.groq.com/docs/rate-limits`). `GroqClient` retries transient HTTP 429 / network failures up to 3 times (fixed 2.5s backoff on 429) before raising HTTP 429, so unpaced multi-query scripts cannot complete full batches inside 1 minute. `_strip_reasoning_blocks()` removes closed/unclosed `<think>`/`<thought>`/`<reasoning>` blocks while blocking unrendered reasoning fallback.
+
+---
+
+## 15. Evaluation & Benchmark Verification
+
+An automated evaluation script (`backend/scripts/evaluate_answer_key.py`) runs against the 139-question NovaTech/PulseHub benchmark (`backend/tests/fixtures/TEST_ANSWER_KEY_MEDIUM.md`):
+
+```bash
+# Run retrieval evaluation locally (uses real all-MiniLM-L6-v2 ONNX embeddings + ChromaDB)
+backend\.venv\Scripts\python.exe backend\scripts\evaluate_answer_key.py --mode retrieval
+
+# Run full retrieval + live Groq LLM evaluation (requires valid GROQ_API_KEY in backend/.env)
+backend\.venv\Scripts\python.exe backend\scripts\evaluate_answer_key.py --mode both
+```
+
+**Verified Retrieval Benchmark (`TEST_ANSWER_KEY_MEDIUM.md`, 139 questions, `MIN_SIMILARITY=0.35`, `TOP_K=5`):**
+- **Answerable (90):** `90 / 90` passed threshold (`0.35`); `85 / 90` (`94.4%`) retrieved the exact target page in top-5.
+- **Similar-Wording Rephrased (16):** `16 / 16` (`100%`) passed threshold and retrieved the exact target page in top-5.
+- **Multi-Document (11):** `11 / 11` (`100%`) retrieved all expected source PDFs in top-5.
+- **Conflicts (10):** `7 / 10` retrieved both conflicting sides within top-5.
+- **Off-Topic Probes (5):** `5 / 5` (`100%`) blocked below `MIN_SIMILARITY=0.35` before invoking the LLM.
+- **Live Groq Batch LLM Run (`--mode full`, 112 LLM queries):** **Did not complete** (`FAIL` / aborted inside `answerable` with `LLMRateLimitError`: HTTP `429` due to `qwen/qwen3.8-27b` `1,000 OTPM` free-tier limit vs `max_tokens=800` and fixed `2.5s` retry cadence without per-minute pacing).
+- **Live Single-Query Groq Probes (3/3 Passed within OTPM Cap):**
+  - *Off-topic (`"What is the weather in Tokyo today?"`):* Blocked pre-LLM at `< 0.35` (`found=False`, `citations=[]`, rephrase prompt returned).
+  - *Answerable (`"How many hours per month can staff spend on a Curiosity Block?"`):* `found=True`, `citations_verified=True`, cited `01_NovaTech_Employee_Handbook_2024.pdf` p. 4 (`[Passage 1] [Passage 2]`), clean reasoning-stripped answer.
+  - *In-domain unanswerable (`"Does NovaTech offer stock options or an ESOP to employees?"`):* `found=False`, `citations_verified=True`, `citations=[]`, honestly refused without guessing while distinguishing stated handbook topics vs. unstated ESOP terms.
 
 ---
 
@@ -427,13 +461,13 @@ python -m pytest tests/ -v
 ```
 
 ### Verified Test Results
-- **Pytest Suite**: **546 passed, 1 skipped** (100% pass rate).
+- **Pytest Suite**: **561 passed, 1 skipped** (the 1 skipped test is the optional HuggingFace `real_model` download check; production falls back to the local ONNX `all-MiniLM-L6-v2` adapter).
   - PDF extraction, corrupt PDF rejection, password-protected PDF rejection.
-  - Page-boundary preservation, token limit guards, character chunking.
-  - ChromaDB cosine similarity, metadata filtering, chunk deletion.
-  - Grounded answer generation, prompt construction, multi-stage refusal detection matrix.
+  - Page-boundary preservation, token limit guards, character chunking (`300 / 50`, `TOKEN_AWARE_CHUNKING=true`).
+  - ChromaDB cosine similarity, `MIN_SIMILARITY=0.35` weak-evidence refusal without LLM call, metadata filtering, chunk deletion.
+  - Grounded answer generation, strict `[Passage N]` citation verification (no unverified attachment), reasoning-tag sanitization, multi-stage refusal detection matrix.
   - SQLite WAL persistence, conversation CRUD, cascading message deletion.
   - Conversational query rewriting for multi-turn sessions.
 - **Frontend Compilation & Build**:
   - `npx tsc -b`: **0 errors**.
-  - `npm run build`: Production client bundle transforms 2,409 modules and outputs optimized distribution files in **~2.1 seconds**.
+  - `npm run build`: Production client bundle transforms 2,410 modules cleanly.

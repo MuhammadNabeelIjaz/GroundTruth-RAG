@@ -44,14 +44,44 @@ def test_answer_no_retrieved_chunks_returns_refusal():
     assert len(fake.call_history) == 0
 
 
+def test_answer_weak_evidence_threshold_skips_llm_and_asks_rephrase():
+    _populate()
+    fake = FakeLLMClient(default_answer="Should never be called.")
+    result = answer_question(
+        "What is the weather in Tokyo today?",
+        min_similarity=0.35,
+        llm_client=fake,
+    )
+    assert result.found is False
+    assert "rephrase" in result.answer.lower()
+    assert result.citations == []
+    assert len(fake.call_history) == 0
+
+
+def test_answer_states_vs_not_stated_partial_coverage():
+    _populate()
+    partial_answer = (
+        "The documents explicitly state that full-time employees receive 25 days of annual leave [Passage 1]. "
+        "They do not state the contractor vacation allowance."
+    )
+    fake = FakeLLMClient(default_answer=partial_answer)
+    result = answer_question("What is the annual leave for employees and contractors?", llm_client=fake)
+    assert result.found is True
+    assert result.citations_verified is True
+    assert len(result.citations) == 1
+    assert result.citations[0].file_name == "policy.pdf"
+
+
 def test_answer_grounded_success():
     _populate()
-    fake = FakeLLMClient(default_answer="Employees are entitled to 25 days of annual paid leave.")
+    fake = FakeLLMClient(default_answer="Employees are entitled to 25 days of annual paid leave [Passage 1].")
     result = answer_question("How much annual leave?", llm_client=fake)
     assert result.found is True
-    assert result.answer == "Employees are entitled to 25 days of annual paid leave."
+    assert result.citations_verified is True
+    assert result.answer == "Employees are entitled to 25 days of annual paid leave [Passage 1]."
     assert len(result.retrieved_chunks) > 0
     assert result.retrieved_chunks[0].file_name == "policy.pdf"
+    assert len(result.citations) == 1
     assert len(fake.call_history) == 1
 
 

@@ -172,7 +172,7 @@ export const api = {
     conversationId: string,
     question: string,
     topK = 5,
-    minSimilarity = 0.0,
+    minSimilarity = 0.35,
     fileNames?: string[] | null
   ): Promise<ConversationMessageResponse> => {
     const res = await apiClient.post<ConversationMessageResponse>(

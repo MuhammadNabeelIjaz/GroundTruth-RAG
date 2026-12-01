@@ -101,7 +101,7 @@ class GroqClient(LLMClient):
             raise LLMAuthError("GROQ_API_KEY is not set or is empty.")
 
         resolved_temp = temperature if temperature is not None else settings.llm_temperature
-        resolved_max_tokens = max_tokens if max_tokens is not None else 500
+        resolved_max_tokens = max_tokens if max_tokens is not None else 800
         payload: dict[str, Any] = {
             "model": self._model,
             "messages": messages,
@@ -176,13 +176,28 @@ class GroqClient(LLMClient):
         try:
             data = response.json()
             choice = data["choices"][0]["message"]
-            content = choice.get("content")
-            if content is None or not content.strip():
-                # Some reasoning models put the text in 'reasoning' or return empty string
-                content = choice.get("reasoning", "") or ""
-            # Strip any internal chain-of-thought <think>...</think> tags if returned
-            content = re.sub(r"<think>[\s\S]*?</think>", "", content).strip()
+            raw_content = choice.get("content") or ""
+            # Strip closed and unclosed internal chain-of-thought reasoning blocks
+            content = _strip_reasoning_blocks(raw_content)
+            if not content:
+                if choice.get("reasoning"):
+                    raise LLMResponseError(
+                        "Model produced internal reasoning without a final user-facing answer."
+                    )
+                raise LLMResponseError("Model returned an empty answer.")
             return content
+        except LLMResponseError:
+            raise
         except (KeyError, IndexError, TypeError, ValueError) as exc:
             logger.error("Failed to parse Groq response JSON: %s", exc)
             raise LLMResponseError(f"Malformed response payload from Groq: {exc}") from exc
+
+
+def _strip_reasoning_blocks(text: str) -> str:
+    """Remove <think>...</think>, <thought>...</thought>, and unclosed reasoning blocks."""
+    if not text:
+        return ""
+    cleaned = re.sub(r"<(think|thought|reasoning)>[\s\S]*?</\1>", "", text, flags=re.IGNORECASE)
+    # Also strip any unclosed trailing reasoning tag (e.g. truncated mid-thought)
+    cleaned = re.sub(r"<(think|thought|reasoning)>[\s\S]*$", "", cleaned, flags=re.IGNORECASE)
+    return cleaned.strip()

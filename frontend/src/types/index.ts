@@ -72,6 +72,7 @@ export interface MessageItem {
   content: string;
   standalone_query?: string | null;
   found?: boolean | null;
+  citations_verified?: boolean | null;
   sources: SourceCitation[];
   created_at: string;
 }
@@ -113,6 +114,7 @@ export interface ConversationMessageResponse {
   found: boolean;
   sources: SourceCitation[];
   created_at: string;
+  citations_verified?: boolean;
 }
 
 export interface AnswerRequest {
@@ -130,5 +132,6 @@ export interface AnswerResponse {
   sources: SourceCitation[];
   conversation_id?: string | null;
   standalone_query?: string | null;
+  citations_verified?: boolean;
 }
 

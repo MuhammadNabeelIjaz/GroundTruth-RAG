@@ -112,6 +112,7 @@ class AnswerResponse(BaseModel):
     sources: list[SourceCitation]
     conversation_id: str | None = None
     standalone_query: str | None = None
+    citations_verified: bool = True
 
 
 # Conversations & Multi-Turn History (Stage 7)
@@ -169,4 +170,5 @@ class ConversationMessageResponse(BaseModel):
     found: bool
     sources: list[SourceCitation]
     created_at: str
+    citations_verified: bool = True
 

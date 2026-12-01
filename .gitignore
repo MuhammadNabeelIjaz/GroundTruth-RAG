@@ -11,6 +11,7 @@ backend/.venv/
 node_modules/
 frontend/node_modules/
 frontend/dist/
+delivery/
 *.zip
 
 # Python
@@ -45,3 +46,6 @@ Thumbs.db
 
 # Archive
 archive/
+
+# Supervisor compliance reports (preserved locally, excluded from GitHub)
+docs/reference/compliance/

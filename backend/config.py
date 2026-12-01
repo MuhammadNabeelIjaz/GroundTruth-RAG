@@ -89,11 +89,11 @@ class Settings(BaseSettings):
     # Largest accepted PDF upload, in megabytes (must be at least 1).
     max_upload_mb: int = Field(default=20, ge=1)
 
-    # Chunking (Stage 2), in characters. 800 / 120 are starting values (D-002, D-031);
-    # Token-aware chunking enforces the embedding model's token limits (<= 256 tokens)
+    # Chunking (Stage 2), in characters. Defaults 300 / 50 with token-aware ceiling
+    # keep chunks within all-MiniLM-L6-v2's 256-token sequence limit on dense PDFs.
     chunk_size: int = DEFAULT_CHUNK_SIZE
     chunk_overlap: int = DEFAULT_OVERLAP
-    token_aware_chunking: bool = False
+    token_aware_chunking: bool = True
 
     # Embeddings and vector store (Stage 3).
     embedding_model: str = "sentence-transformers/all-MiniLM-L6-v2"
@@ -101,8 +101,10 @@ class Settings(BaseSettings):
     chroma_collection_name: str = "document_chunks"
 
     # Retrieval (Stage 4).
+    # 0.35 empirically separates unrelated off-topic queries (< 0.30) from
+    # answerable/rephrased domain questions (>= 0.41) under all-MiniLM-L6-v2.
     retrieval_top_k: int = Field(default=5, ge=1, le=100)
-    min_similarity: float = Field(default=0.0, ge=-1.0, le=1.0)
+    min_similarity: float = Field(default=0.35, ge=-1.0, le=1.0)
 
     # LLM / Groq API (Stage 5).
     groq_api_key: str | None = None

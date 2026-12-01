@@ -88,28 +88,34 @@ def test_validate_citations_explicit_passage_tags():
     assert [c.chunk_id for c in citations] == ["c1", "c2"]
 
 
-def test_validate_citations_implicit_lexical_overlap():
+def test_validate_citations_without_explicit_tags_cites_nothing_by_default():
     chunks = [
         _make_chunk("c1", "Annual leave entitlement is 25 days per calendar year.", page=1),
         _make_chunk("c2", "Quadcopter flight altitude is 5000 meters above sea level.", page=2),
     ]
-    # No [Passage X] tag, but mentions annual leave
+    # No [Passage X] tag: strict grounding cites nothing rather than guessing
     answer = "Employees receive 25 days of annual leave."
     citations = validate_citations(answer, chunks)
+    assert citations == []
+
+
+def test_validate_citations_optional_untagged_overlap_mode():
+    chunks = [
+        _make_chunk("c1", "Annual leave entitlement is 25 days per calendar year.", page=1),
+        _make_chunk("c2", "Quadcopter flight altitude is 5000 meters above sea level.", page=2),
+    ]
+    answer = "Employees receive 25 days of annual leave."
+    citations = validate_citations(answer, chunks, require_explicit_tags=False)
     assert len(citations) == 1
     assert citations[0].chunk_id == "c1"
     assert citations[0].page_number == 1
 
 
-def test_validate_citations_fallback_strong_similarity():
-    chunks = [
-        _make_chunk("c1", "Employees receive 25 days of vacation annually.", page=1, sim=0.85),
-    ]
-    # Synonym used with low word overlap
-    answer = "The annual time-off allocation is 25."
-    citations = validate_citations(answer, chunks, min_overlap_threshold=0.99)
-    assert len(citations) == 1
-    assert citations[0].chunk_id == "c1"
+def test_validate_citations_ignores_out_of_range_passage_tags():
+    chunks = [_make_chunk("c1", "Annual leave is 25 days.", page=1)]
+    answer = "Annual leave is 25 days [Passage 99]."
+    citations = validate_citations(answer, chunks)
+    assert citations == []
 
 
 def test_validate_citations_duplicate_chunk_deduplicated():

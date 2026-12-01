@@ -89,4 +89,5 @@ def get_grounded_answer(request: AnswerRequest) -> AnswerResponse:
         sources=citations,
         conversation_id=result.conversation_id,
         standalone_query=result.standalone_query,
+        citations_verified=result.citations_verified,
     )

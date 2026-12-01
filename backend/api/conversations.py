@@ -211,5 +211,6 @@ def send_conversation_message(
         found=result.found,
         sources=citations,
         created_at=msg_created_at,
+        citations_verified=result.citations_verified,
     )
 

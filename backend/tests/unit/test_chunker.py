@@ -60,11 +60,11 @@ def is_subsequence(needle: list[str], haystack: list[str]) -> bool:
 
 
 def test_defaults_are_the_approved_starting_values():
-    assert (DEFAULT_CHUNK_SIZE, DEFAULT_OVERLAP, MIN_CHUNK_SIZE) == (800, 120, 100)
+    assert (DEFAULT_CHUNK_SIZE, DEFAULT_OVERLAP, MIN_CHUNK_SIZE) == (300, 50, 100)
     # chunk_pages() really uses them when called without sizes
     text = " ".join(f"Sentence number {n:04d} has some words in it." for n in range(60))
-    assert chunk_pages([page(text)]) == chunk_pages([page(text)], 800, 120)
-    assert max(len(c.text) for c in chunk_pages([page(text)])) <= 800
+    assert chunk_pages([page(text)]) == chunk_pages([page(text)], 300, 50)
+    assert max(len(c.text) for c in chunk_pages([page(text)])) <= 300
     assert len(chunk_pages([page(text)])) > 1
 
 

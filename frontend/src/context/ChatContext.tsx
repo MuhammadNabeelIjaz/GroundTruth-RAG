@@ -225,7 +225,7 @@ export const ChatProvider: React.FC<{ children: React.ReactNode }> = ({ children
 
   const [minSimilarity, setMinSimilarityState] = useState<number>(() => {
     const saved = localStorage.getItem('rag_qa_min_similarity');
-    return saved ? Math.max(0.0, Math.min(0.8, parseFloat(saved))) : 0.0;
+    return saved ? Math.max(0.0, Math.min(0.8, parseFloat(saved))) : 0.35;
   });
 
   const setDefaultScope = useCallback((scope: 'all' | 'selected') => {
@@ -721,6 +721,7 @@ export const ChatProvider: React.FC<{ children: React.ReactNode }> = ({ children
         content: resp.answer,
         standalone_query: resp.standalone_query,
         found: resp.found,
+        citations_verified: resp.citations_verified,
         sources: resp.sources || [],
         created_at: resp.created_at || new Date().toISOString(),
       };

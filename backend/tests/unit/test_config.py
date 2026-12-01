@@ -43,10 +43,10 @@ def test_defaults():
     assert s.chroma_dir == DATA_DIR / "chroma"
     assert s.max_upload_mb == 20
     assert s.max_upload_bytes == 20 * 1024 * 1024
-    assert (s.chunk_size, s.chunk_overlap) == (800, 120)
-    assert s.token_aware_chunking is False
+    assert (s.chunk_size, s.chunk_overlap) == (300, 50)
+    assert s.token_aware_chunking is True
     assert s.retrieval_top_k == 5
-    assert s.min_similarity == 0.0
+    assert s.min_similarity == 0.35
     assert s.groq_api_key is None
     assert s.llm_model == "qwen/qwen3.8-27b"
     assert s.llm_temperature == 0.0

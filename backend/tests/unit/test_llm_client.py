@@ -64,7 +64,7 @@ def test_groq_successful_response(monkeypatch):
     assert res == "Mocked response"
 
 
-def test_groq_reasoning_fallback(monkeypatch):
+def test_groq_reasoning_not_leaked_when_content_empty(monkeypatch):
     def mock_post(self, url, json, headers):
         class MockResponse:
             status_code = 200
@@ -73,7 +73,33 @@ def test_groq_reasoning_fallback(monkeypatch):
             def json(self):
                 return {
                     "choices": [
-                        {"message": {"role": "assistant", "content": "", "reasoning": "Reasoning fallback"}}
+                        {"message": {"role": "assistant", "content": "", "reasoning": "Internal chain of thought"}}
+                    ]
+                }
+
+        return MockResponse()
+
+    monkeypatch.setattr(httpx.Client, "post", mock_post)
+    client = GroqClient(api_key="valid-key")
+    with pytest.raises(LLMResponseError, match="without a final user-facing answer"):
+        client.generate([{"role": "user", "content": "hello"}])
+
+
+def test_groq_strips_closed_and_unclosed_think_blocks(monkeypatch):
+    def mock_post(self, url, json, headers):
+        class MockResponse:
+            status_code = 200
+            is_success = True
+
+            def json(self):
+                return {
+                    "choices": [
+                        {
+                            "message": {
+                                "role": "assistant",
+                                "content": "<think>secret thought</think>Final grounded answer [Passage 1].<think>truncated",
+                            }
+                        }
                     ]
                 }
 
@@ -82,7 +108,7 @@ def test_groq_reasoning_fallback(monkeypatch):
     monkeypatch.setattr(httpx.Client, "post", mock_post)
     client = GroqClient(api_key="valid-key")
     res = client.generate([{"role": "user", "content": "hello"}])
-    assert res == "Reasoning fallback"
+    assert res == "Final grounded answer [Passage 1]."
 
 
 def test_groq_timeout_maps_to_llm_timeout_error(monkeypatch):
